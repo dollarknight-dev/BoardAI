@@ -1,0 +1,7 @@
+{
+  "name": "AI Board of Directors",
+  "description": "An interactive boardroom where you can get advice from a customizable panel of AI-powered personas based on famous tech and business leaders. Pose a question and receive unique insights from each board member.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
