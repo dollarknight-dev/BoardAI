@@ -55,7 +55,7 @@ const LOCAL_STORAGE_KEYS = {
   BOARD_MEMBERS: 'ai_board_members',
   MESSAGES: 'ai_board_messages',
   SUMMARY: 'ai_board_summary',
-  ELEVENLABS_API_KEY: 'ai_board_elevenlabs_api_key',
+  ELEVENLABS_API_KEY: 'c92f314f047c59fbebbb39a6850c31f9',
 };
 
 // Extend window type for SpeechRecognition
@@ -136,7 +136,14 @@ export default function App() {
   useEffect(() => {
     try {
       const savedMembers = localStorage.getItem(LOCAL_STORAGE_KEYS.BOARD_MEMBERS);
-      setBoardMembers(savedMembers ? JSON.parse(savedMembers) : INITIAL_BOARD_MEMBERS);
+      const parsedMembers = savedMembers ? JSON.parse(savedMembers) : null;
+      
+      // Validate that savedMembers is a non-empty array with valid persona data
+      if (Array.isArray(parsedMembers) && parsedMembers.length > 0 && parsedMembers[0].id && parsedMembers[0].name) {
+        setBoardMembers(parsedMembers);
+      } else {
+        setBoardMembers(INITIAL_BOARD_MEMBERS);
+      }
 
       const savedMessages = localStorage.getItem(LOCAL_STORAGE_KEYS.MESSAGES);
       setMessages(savedMessages ? JSON.parse(savedMessages) : []);
