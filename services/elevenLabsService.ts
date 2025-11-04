@@ -16,7 +16,7 @@ export async function generateAndPlaySpeech(
 
     const audioBlob = await elevenlabs.textToSpeech.convert(voiceId, {
       text: text,
-      model_id: 'eleven_multilingual_v2',
+      modelId: 'eleven_multilingual_v2',
     });
 
     const arrayBuffer = await audioBlob.arrayBuffer();

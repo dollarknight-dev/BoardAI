@@ -9,10 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "react": "^19.2.0",
     "@google/genai": "^1.28.0",
-    "react-dom": "^19.2.0",
-    "@elevenlabs/elevenlabs-js": "0.3.0"
+    "@elevenlabs/elevenlabs-js": "^2.20.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
