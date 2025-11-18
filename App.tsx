@@ -1,10 +1,11 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Persona, Message } from './types';
+import { Persona, Message, Session } from './types';
 import { INITIAL_BOARD_MEMBERS } from './constants';
 import { getSinglePersonaResponse, getSummaryOfConversation } from './services/geminiService';
 import { generateAndPlaySpeech } from './services/elevenLabsService';
 import BoardMember from './components/BoardMember';
 import PersonaEditor from './components/PersonaEditor';
+import SessionsList from './components/SessionsList';
 import { EditIcon } from './components/icons/EditIcon';
 import { SendIcon } from './components/icons/SendIcon';
 import { UserIcon } from './components/icons/UserIcon';
@@ -55,7 +56,8 @@ const LOCAL_STORAGE_KEYS = {
   BOARD_MEMBERS: 'ai_board_members',
   MESSAGES: 'ai_board_messages',
   SUMMARY: 'ai_board_summary',
-  ELEVENLABS_API_KEY: 'c92f314f047c59fbebbb39a6850c31f9',
+  SESSIONS: 'ai_board_sessions',
+  ELEVENLABS_API_KEY: 'elevenlabs_api_key',
 };
 
 // Extend window type for SpeechRecognition
@@ -81,6 +83,8 @@ export default function App() {
   const [speechSupported, setSpeechSupported] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [elevenLabsApiKey, setElevenLabsApiKey] = useState<string>('');
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [showSessions, setShowSessions] = useState(false);
 
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -151,8 +155,12 @@ export default function App() {
       const savedSummary = localStorage.getItem(LOCAL_STORAGE_KEYS.SUMMARY);
       setSessionSummary(savedSummary || '');
 
+      const envApiKey = import.meta.env.VITE_ELEVENLABS_API_KEY;
       const savedApiKey = localStorage.getItem(LOCAL_STORAGE_KEYS.ELEVENLABS_API_KEY);
-      setElevenLabsApiKey(savedApiKey || '');
+      setElevenLabsApiKey(envApiKey || savedApiKey || '');
+
+      const savedSessions = localStorage.getItem(LOCAL_STORAGE_KEYS.SESSIONS);
+      setSessions(savedSessions ? JSON.parse(savedSessions) : []);
 
     } catch (error) {
       console.error("Failed to load from localStorage:", error);
@@ -170,6 +178,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(LOCAL_STORAGE_KEYS.SUMMARY, sessionSummary);
   }, [sessionSummary]);
+  useEffect(() => {
+    localStorage.setItem(LOCAL_STORAGE_KEYS.SESSIONS, JSON.stringify(sessions));
+  }, [sessions]);
+  useEffect(() => {
+    if (elevenLabsApiKey) {
+      localStorage.setItem(LOCAL_STORAGE_KEYS.ELEVENLABS_API_KEY, elevenLabsApiKey);
+    }
+  }, [elevenLabsApiKey]);
 
 
   useEffect(() => {
@@ -282,15 +298,66 @@ export default function App() {
     }
   };
 
+  const saveCurrentSession = async () => {
+    if (messages.length === 0) {
+      alert('No messages to save');
+      return;
+    }
+
+    let sessionName = sessionSummary.split('\n')[0];
+    if (sessionName.length > 100) {
+      sessionName = sessionName.substring(0, 100) + '...';
+    }
+    if (!sessionName.trim()) {
+      const userMessages = messages.filter(m => m.role === 'user').map(m => m.content);
+      sessionName = userMessages[0] || 'Untitled Session';
+      if (sessionName.length > 100) {
+        sessionName = sessionName.substring(0, 100) + '...';
+      }
+    }
+
+    const newSession: Session = {
+      id: Date.now().toString(),
+      name: sessionName,
+      summary: sessionSummary,
+      messages: messages,
+      timestamp: Date.now(),
+    };
+
+    setSessions(prev => [newSession, ...prev]);
+    setMessages([]);
+    setSessionSummary('');
+    setTurnIndex(null);
+    setShowSessions(false);
+  };
+
+  const loadSession = (session: Session) => {
+    setMessages(session.messages);
+    setSessionSummary(session.summary);
+    setTurnIndex(null);
+    setShowSessions(false);
+  };
+
+  const deleteSession = (sessionId: string) => {
+    setSessions(prev => prev.filter(s => s.id !== sessionId));
+  };
+
+  const startNewSession = () => {
+    setMessages([]);
+    setSessionSummary('');
+    setTurnIndex(null);
+    setShowSessions(false);
+  };
+
   const renderMessage = (message: Message) => {
     const persona = boardMembers.find(p => p.id === message.personaId);
     if (message.role === 'user') {
       return (
         <div key={message.id} className="flex items-start gap-3 justify-end">
-          <div className="bg-blue-600 rounded-lg p-3 max-w-lg">
+          <div className="rounded-lg p-3 max-w-lg" style={{ backgroundColor: '#44b27b' }}>
             <p className="text-white">{message.content}</p>
           </div>
-          <div className="w-8 h-8 rounded-full bg-gray-600 flex items-center justify-center flex-shrink-0">
+          <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#224154' }}>
             <UserIcon />
           </div>
         </div>
@@ -298,12 +365,12 @@ export default function App() {
     } else { // 'model'
       return (
         <div key={message.id} className="flex items-start gap-3">
-          <div className="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center flex-shrink-0">
+          <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'rgba(68, 178, 123, 0.2)' }}>
             {persona ? <img src={persona.imageUrl} alt={persona.name} className="w-full h-full rounded-full object-cover" /> : <BotIcon />}
           </div>
-          <div className="bg-gray-700 rounded-lg p-3 max-w-lg">
-            {persona && <p className="font-bold text-sm text-indigo-300 mb-1">{persona.name}</p>}
-            <p className="text-gray-200">{message.content}</p>
+          <div className="rounded-lg p-3 max-w-lg" style={{ backgroundColor: 'rgba(34, 65, 84, 0.6)', border: '1px solid rgba(68, 178, 123, 0.2)' }}>
+            {persona && <p className="font-bold text-sm mb-1" style={{ color: '#5dd39a' }}>{persona.name}</p>}
+            <p className="text-gray-100">{message.content}</p>
           </div>
         </div>
       );
@@ -311,18 +378,23 @@ export default function App() {
   };
 
   return (
-    <div className="bg-gray-900 text-white min-h-screen flex flex-col items-center p-4 font-sans relative overflow-hidden">
-      <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/dark-wood.png')] opacity-10"></div>
+    <div className="text-white min-h-screen flex flex-col items-center p-4 font-sans relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1a2f3a 0%, #0d1b23 100%)' }}>
+      <div className="absolute inset-0 opacity-5" style={{ backgroundImage: 'radial-gradient(circle at 20% 50%, rgba(68, 178, 123, 0.1) 0%, transparent 50%), radial-gradient(circle at 80% 50%, rgba(34, 65, 84, 0.1) 0%, transparent 50%)' }}></div>
       
       <div className="text-center z-10 mb-4">
-        <h1 className="text-4xl md:text-5xl font-bold text-gray-100">AI Board of Directors</h1>
-        <p className="text-gray-400 mt-2">Pose your challenge. Get expert advice.</p>
+        <h1 className="text-4xl md:text-6xl font-bold mb-2" style={{ 
+          background: 'linear-gradient(135deg, #44b27b 0%, #5dd39a 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          backgroundClip: 'text'
+        }}>Dollarknight AI Board</h1>
+        <p className="text-gray-300 mt-2 text-lg">Pose your challenge. Get expert advice.</p>
       </div>
       
       <div className="w-full max-w-7xl mx-auto z-10 flex-grow flex items-center justify-center">
         <div className="relative w-full h-[550px] md:h-[600px] lg:h-[650px]" style={{ perspective: '1000px' }}>
-          <div className="absolute inset-0 bg-gray-800/50 rounded-full blur-2xl"></div>
-          <div className="absolute inset-x-0 top-1/2 h-1/2 bg-black/30 rounded-full blur-3xl"></div>
+          <div className="absolute inset-0 rounded-full blur-3xl opacity-30" style={{ background: 'radial-gradient(circle, rgba(68, 178, 123, 0.3) 0%, transparent 70%)' }}></div>
+          <div className="absolute inset-x-0 top-1/2 h-1/2 rounded-full blur-3xl opacity-20" style={{ background: 'radial-gradient(circle, rgba(34, 65, 84, 0.4) 0%, transparent 70%)' }}></div>
 
           {/* Board Members */}
           <div className="absolute w-full h-full">
@@ -330,7 +402,7 @@ export default function App() {
               const positions = [
                 { top: '0', left: '50%', transform: 'translateX(-50%) translateY(-20%)' },
                 { top: '30%', left: '0', transform: 'translateX(-25%)' },
-                { top: '70%', left: '0', transform: 'translateX(-33%)' },
+                { top: '70%', right: '0', transform: 'translateX(33%)' },
                 { top: '30%', right: '0', transform: 'translateX(25%)' },
                 { top: '70%', right: '0', transform: 'translateX(33%)' },
               ];
@@ -344,48 +416,53 @@ export default function App() {
           </div>
 
           {/* Centered Chat UI */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl h-[95%] max-h-[580px] bg-gray-800/80 backdrop-blur-sm rounded-xl shadow-2xl flex flex-col z-20 border border-gray-700">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl h-[95%] max-h-[580px] rounded-xl shadow-2xl flex flex-col z-20 border backdrop-blur-md" style={{ 
+            backgroundColor: 'rgba(34, 65, 84, 0.75)', 
+            borderColor: 'rgba(68, 178, 123, 0.3)',
+            boxShadow: '0 0 30px rgba(68, 178, 123, 0.15)'
+          }}>
             <div ref={chatContainerRef} className="flex-1 p-6 space-y-6 overflow-y-auto">
               {messages.length === 0 && (
-                  <div className="text-center text-gray-400 h-full flex items-center justify-center">
-                      <p>Welcome to the boardroom. What challenge are you facing today?</p>
+                  <div className="text-center text-gray-300 h-full flex items-center justify-center">
+                      <p className="text-lg">Welcome to the boardroom. What challenge are you facing today?</p>
                   </div>
               )}
               {messages.map(renderMessage)}
               {isLoading && !speakingMemberId && (
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center flex-shrink-0"><BotIcon /></div>
-                  <div className="bg-gray-700 rounded-lg p-3 max-w-lg"><p className="text-gray-400 italic">The board is thinking...</p></div>
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'rgba(68, 178, 123, 0.2)' }}><BotIcon /></div>
+                  <div className="rounded-lg p-3 max-w-lg" style={{ backgroundColor: 'rgba(34, 65, 84, 0.6)', border: '1px solid rgba(68, 178, 123, 0.2)' }}><p className="text-gray-300 italic">The board is thinking...</p></div>
                 </div>
               )}
               {isLoading && speakingMemberId && (
                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center flex-shrink-0 animate-pulse">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 animate-pulse" style={{ backgroundColor: 'rgba(68, 178, 123, 0.2)' }}>
                         {boardMembers[turnIndex ?? 0] ? 
                             <img src={boardMembers[turnIndex ?? 0].imageUrl} alt={boardMembers[turnIndex ?? 0].name} className="w-full h-full rounded-full object-cover" /> 
                             : <BotIcon />
                         }
                     </div>
-                    <div className="bg-gray-700 rounded-lg p-3 max-w-lg">
-                        <p className="text-gray-400 italic">{boardMembers[turnIndex ?? 0]?.name || 'The board'} is thinking...</p>
+                    <div className="rounded-lg p-3 max-w-lg" style={{ backgroundColor: 'rgba(34, 65, 84, 0.6)', border: '1px solid rgba(68, 178, 123, 0.2)' }}>
+                        <p className="text-gray-300 italic">{boardMembers[turnIndex ?? 0]?.name || 'The board'} is thinking...</p>
                     </div>
                  </div>
               )}
             </div>
-            <form onSubmit={handleSubmit} className="p-4 border-t border-gray-700">
-              <div className="flex items-center bg-gray-900 rounded-lg">
+            <form onSubmit={handleSubmit} className="p-4 border-t" style={{ borderColor: 'rgba(68, 178, 123, 0.2)' }}>
+              <div className="flex items-center rounded-lg" style={{ backgroundColor: 'rgba(13, 27, 35, 0.8)' }}>
                 <input
                   type="text"
                   value={userInput}
                   onChange={(e) => setUserInput(e.target.value)}
                   placeholder={isListening ? "Listening..." : (turnIndex === null ? "Ask the board a new question..." : "Respond or ask a follow-up...")}
-                  className="w-full bg-transparent p-3 text-gray-200 placeholder-gray-500 focus:outline-none"
+                  className="w-full bg-transparent p-3 text-gray-100 placeholder-gray-400 focus:outline-none"
                   disabled={isLoading}
                 />
                  <button
                     type="button"
                     onClick={() => setIsMuted(prev => !prev)}
-                    className="p-3 text-gray-400 hover:text-white transition-colors"
+                    className="p-3 transition-colors"
+                    style={{ color: isMuted ? '#f87171' : '#44b27b' }}
                     aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
                   >
                     {isMuted ? <SpeakerOffIcon /> : <SpeakerOnIcon />}
@@ -395,7 +472,8 @@ export default function App() {
                     type="button"
                     onClick={handleToggleListening}
                     disabled={isLoading}
-                    className="p-3 text-gray-400 hover:text-white disabled:text-gray-600 disabled:cursor-not-allowed transition-colors"
+                    className="p-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    style={{ color: isListening ? '#44b27b' : '#9ca3af' }}
                     aria-label={isListening ? 'Stop listening' : 'Start listening'}
                   >
                     <MicrophoneIcon isListening={isListening} />
@@ -404,11 +482,12 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={isLoading || !userInput.trim()}
-                  className="p-3 text-gray-400 hover:text-white disabled:text-gray-600 disabled:cursor-not-allowed transition-colors"
+                  className="p-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{ color: userInput.trim() && !isLoading ? '#44b27b' : '#9ca3af' }}
                   aria-label="Send message"
                 >
                   {isLoading ? (
-                    <div className="w-5 h-5 border-2 border-gray-500 border-t-white rounded-full animate-spin"></div>
+                    <div className="w-5 h-5 border-2 rounded-full animate-spin" style={{ borderColor: '#44b27b', borderTopColor: 'transparent' }}></div>
                   ) : (
                     <SendIcon />
                   )}
@@ -419,13 +498,45 @@ export default function App() {
         </div>
       </div>
       
-      <button 
-        onClick={() => setIsEditing(true)} 
-        className="fixed top-4 right-4 bg-gray-800/80 backdrop-blur-sm p-3 rounded-full text-gray-400 hover:text-white transition-colors z-30"
-        aria-label="Edit Board Members"
-      >
-        <EditIcon />
-      </button>
+      <div className="fixed top-4 right-4 flex gap-2 z-30">
+        <button 
+          onClick={() => setShowSessions(true)} 
+          className="backdrop-blur-sm px-4 py-2 rounded-full transition-all text-sm font-medium hover:shadow-lg"
+          style={{ 
+            backgroundColor: 'rgba(34, 65, 84, 0.8)', 
+            color: '#44b27b',
+            border: '1px solid rgba(68, 178, 123, 0.3)'
+          }}
+          aria-label="View Sessions"
+        >
+          Sessions ({sessions.length})
+        </button>
+        <button 
+          onClick={() => saveCurrentSession()} 
+          disabled={messages.length === 0}
+          className="backdrop-blur-sm px-4 py-2 rounded-full transition-all text-sm font-medium hover:shadow-lg disabled:opacity-40 disabled:cursor-not-allowed"
+          style={{ 
+            backgroundColor: 'rgba(34, 65, 84, 0.8)', 
+            color: messages.length > 0 ? '#44b27b' : '#6b7280',
+            border: '1px solid rgba(68, 178, 123, 0.3)'
+          }}
+          aria-label="Save Current Session"
+        >
+          Save
+        </button>
+        <button 
+          onClick={() => setIsEditing(true)} 
+          className="backdrop-blur-sm p-3 rounded-full transition-all hover:shadow-lg"
+          style={{ 
+            backgroundColor: 'rgba(34, 65, 84, 0.8)', 
+            color: '#44b27b',
+            border: '1px solid rgba(68, 178, 123, 0.3)'
+          }}
+          aria-label="Edit Board Members"
+        >
+          <EditIcon />
+        </button>
+      </div>
 
       {isEditing && (
         <PersonaEditor
@@ -434,6 +545,17 @@ export default function App() {
           onClose={() => setIsEditing(false)}
           elevenLabsApiKey={elevenLabsApiKey}
           setElevenLabsApiKey={setElevenLabsApiKey}
+        />
+      )}
+
+      {showSessions && (
+        <SessionsList
+          sessions={sessions}
+          onLoadSession={loadSession}
+          onDeleteSession={deleteSession}
+          onSaveCurrentSession={saveCurrentSession}
+          onStartNewSession={startNewSession}
+          onClose={() => setShowSessions(false)}
         />
       )}
     </div>

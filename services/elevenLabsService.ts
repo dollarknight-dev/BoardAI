@@ -1,5 +1,11 @@
 import { ElevenLabsClient } from '@elevenlabs/elevenlabs-js';
 
+const DEFAULT_MODEL = 'eleven_flash_v2_5';
+const VOICE_SETTINGS = {
+  stability: 0.75,
+  similarity_boost: 0.85,
+};
+
 export async function generateAndPlaySpeech(
   text: string,
   voiceId: string,
@@ -16,14 +22,14 @@ export async function generateAndPlaySpeech(
 
     const audioBlob = await elevenlabs.textToSpeech.convert(voiceId, {
       text: text,
-      modelId: 'eleven_multilingual_v2',
+      modelId: DEFAULT_MODEL,
+      voiceSettings: VOICE_SETTINGS,
     });
 
     const arrayBuffer = await audioBlob.arrayBuffer();
 
-    // Resume AudioContext if it's suspended (e.g., due to browser policy)
     if (audioContext.state === 'suspended') {
-        await audioContext.resume();
+      await audioContext.resume();
     }
 
     const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
@@ -40,6 +46,5 @@ export async function generateAndPlaySpeech(
     source.start();
   } catch (error) {
     console.error('Error with ElevenLabs API:', error);
-    // Potentially show a user-facing error here
   }
 }

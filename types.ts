@@ -19,3 +19,11 @@ export interface GeminiResponse {
   personaName: string;
   response: string;
 }
+
+export interface Session {
+  id: string;
+  name: string;
+  summary: string;
+  messages: Message[];
+  timestamp: number;
+}
